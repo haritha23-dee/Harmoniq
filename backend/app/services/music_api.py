@@ -1,79 +1,52 @@
 import requests
-import random
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from typing import List, Dict, Any
-from app.core.constants import EMOTION_KEYWORD_MAP
+import logging
+
+logger = logging.getLogger(__name__)
 
 class iTunesMusicService:
     def __init__(self):
         self.base_url = "https://itunes.apple.com/search"
-        #Use HTTP Session for TCP Connection Pooling (drastically speeds up multi-request execution)
         self.session = requests.Session()
-
-    def get_5_song_recommendation(
-        self, 
-        emotion: str, 
-        language: str, 
-        artists: List[str]
-    ) -> List[Dict[str, Any]]:
-        """
-        Executes exactly 2 targeted queries (3 tracks for Artist 1, 2 tracks for Artist 2).
-        Returns strictly 5 unique songs with 600x600 HD artwork and playable preview MP3s.
-        """
-        acoustic_vibe = EMOTION_KEYWORD_MAP.get(emotion.capitalize(), "chill")
         
-        # Quota allocation: Artist 1 gets 3 songs, Artist 2 gets 2 songs = 5 total
-        quotas = [3, 2]
-        final_playlist = []
-        seen_track_ids = set()
+        # Exponential Backoff for API limits
+        retries = Retry(total=3, backoff_factor=0.5, status_forcelist=[429, 500, 502, 503, 504], allowed_methods=["GET"])
+        adapter = HTTPAdapter(max_retries=retries)
+        self.session.mount("https://", adapter)
+        self.session.mount("http://", adapter)
 
-        for idx, artist in enumerate(artists[:2]):
-            limit_for_artist = quotas[idx]
-            query = f"{artist} {language} {acoustic_vibe}".strip()
+    def search_tracks(self, q: str, fetch_limit: int) -> List[Dict[str, Any]]:
+        params = {"term": q, "entity": "song", "media": "music", "limit": fetch_limit}
+        
+        try:
+            response = self.session.get(self.base_url, params=params, timeout=5)
+            response.raise_for_status()
+        except requests.exceptions.RequestException:
+            return []
             
-            params = {
-                "term": query,
-                "entity": "song",
-                "media": "music",
-                "limit": limit_for_artist * 2 # Fetch double to filter out missing preview URLs or duplicates
-            }
-
-            try:
-                response = self.session.get(self.base_url, params=params, timeout=4)
-                if response.status_code == 200:
-                    results = response.json().get('results', [])
-                    added_for_this_artist = 0
-
-                    for track in results:
-                        track_id = str(track.get('trackId'))
-                        preview_url = track.get('previewUrl')
-
-                        # Ensure valid preview audio and prevent duplicate tracks
-                        if preview_url and track_id not in seen_track_ids:
-                            seen_track_ids.add(track_id)
-                            
-                            # Upgrade 100x100 artwork to 600x600 HD
-                            artwork = track.get('artworkUrl100', '')
-                            hd_artwork = artwork.replace("100x100bb.jpg", "600x600bb.jpg")
-
-                            final_playlist.append({
-                                "track_id": track_id,
-                                "track_name": track.get('trackName'),
-                                "artist_name": track.get('artistName'),
-                                "album_name": track.get('collectionName'),
-                                "thumbnail": hd_artwork,
-                                "preview_audio_url": preview_url,
-                                "store_url": track.get('trackViewUrl'),
-                                "source_artist": artist,
-                                "matched_emotion": emotion
-                            })
-
-                            added_for_this_artist += 1
-                            if added_for_this_artist >= limit_for_artist:
-                                break
-
-            except Exception as e:
-                print(f"iTunes Query Error for '{query}': {e}")
-
-        # Shuffle the 5 songs so the two artists interleave naturally
-        random.shuffle(final_playlist)
-        return final_playlist[:5] # Strictly cap at 5 tracks
+        results = response.json().get('results', [])
+        formatted_tracks = []
+        
+        for track in results:
+            track_id = track.get('trackId')
+            preview_url = track.get('previewUrl')
+            
+            if not track_id or not preview_url:
+                continue
+                
+            artwork = track.get('artworkUrl100', '')
+            hd_artwork = artwork.replace("100x100bb.jpg", "600x600bb.jpg") if artwork else None
+            
+            formatted_tracks.append({
+                "track_id": str(track_id),
+                "track_name": track.get('trackName', 'Unknown Title'),
+                "artist_name": track.get('artistName', 'Unknown Artist'),
+                "album_name": track.get('collectionName', 'Unknown Album'),
+                "thumbnail": hd_artwork,
+                "preview_audio_url": preview_url,
+                "store_url": track.get('trackViewUrl', ''),
+            })
+            
+        return formatted_tracks

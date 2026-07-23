@@ -1,76 +1,76 @@
-from app.services.spotify_api import SpotifyService
+#this code files call the api via self.emotion_map
+
+import random
+import logging
+from typing import List, Dict, Any
+from app.services.music_api import iTunesMusicService
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 class MusicRecommender:
     def __init__(self):
-        self.spotify = SpotifyService()
+        #using the api service via import it
+        self.music_service = iTunesMusicService()
         
-        # AI mapping: Mapping facial emotions to musical characteristics
+        #emotion mapping
         self.emotion_map = {
-            "Happy": "pop upbeat dance happy",
-            "Sad": "sad acoustic melancholic lo-fi",
-            "Angry": "rock metal heavy aggressive",
-            "Fear": "dark ambient suspense",
-            "Surprise": "dance electronic synth",
-            "Neutral": "chill lofi relaxed indie",
-            "Disgust": "grunge alternative punk"
+            "Happy": "pop upbeat",
+            "Sad": "acoustic sad",
+            "Angry": "rock heavy",
+            "Fear": "ambient dark",
+            "Surprise": "electronic dance",
+            "Neutral": "indie chill",
+            "Disgust": "alternative grunge"
         }
-        print("Recommendation engine loaded!!")
 
-    def generate_playlist(self, emotion: str, languages: list[str], artists: list[str], limit: int = 10):
-        """
-        Generates a highly personalized playlist based on Emotion + Languages + Artists.
-        """
-        # Default to Neutral if emotion mapping fails
-        vibe = self.emotion_map.get(emotion, self.emotion_map["Neutral"])
+    def generate_playlist(self, emotion: str, language: str, artists: List[str], limit: int = 5) -> List[Dict[str, Any]]:
+        vibe = self.emotion_map.get(emotion.capitalize(), self.emotion_map["Neutral"])
+        safe_artists = artists[:2] if len(artists) >= 2 else artists
+        num_artists = len(safe_artists)
         
-        # Calculate dynamic quotas based on the number of languages selected
-        num_langs = len(languages)
-        base_limit = limit // num_langs
-        remainder = limit % num_langs
+        if num_artists == 0:
+            safe_artists = [""]
+            num_artists = 1
+
+        base_limit = limit // num_artists
+        remainder = limit % num_artists
 
         final_playlist = []
+        seen_track_ids = set()
 
-        # Iterate through languages to ensure diverse representation
-        for i, lang in enumerate(languages):
+        for i, artist in enumerate(safe_artists):
             current_limit = base_limit + (1 if i < remainder else 0)
+            primary_genre = vibe.split()[0] 
             
-            # Inject artist names into the query dynamically if available
-            artist_seed = ""
-            if artists:
-                # Pick a random artist from their selection to seed this specific query
-                import random
-                artist_seed = random.choice(artists)
+            # Smart Search Queries
+            query_variants = [
+                f"{artist} {language} {vibe}".strip(),
+                f"{artist} {language} {primary_genre}".strip(),
+                f"{artist} {primary_genre}".strip(),
+                f"{language} {primary_genre}".strip()
+            ]
             
-            # Construct the ultimate dynamic query
-            query_parts = [lang]
-            if artist_seed:
-                query_parts.append(artist_seed)
-            query_parts.append(vibe)
-            
-            query = " ".join(query_parts)
-            print(f"Querying to the music engine.")
-            
-            # Fetch from Spotify Service
-            try:
-                tracks = self.spotify.sp.search(q=query, type='track', limit=current_limit)
+            raw_tracks = []
+            for query in query_variants:
+                if not query: continue
                 
-                for track in tracks['tracks']['items']:
-                    album_images = track['album']['images']
-                    final_playlist.append({
-                        "id": track['id'],
-                        "name": track['name'],
-                        "artist": track['artists'][0]['name'],
-                        "album_art": album_images[0]['url'] if album_images else None,
-                        "preview_url": track['preview_url'],
-                        "spotify_url": track['external_urls']['spotify'],
-                        "vibe_matched": emotion,
-                        "source_language": lang
-                    })
-            except Exception as e:
-                print(f"Failed to fetch tracks for query '{query}': {e}")
-                
-        # Shuffle the final playlist for a natural, mixed listening experience
-        import random
+                # Inga dhaan File 1 la irukka function-a call pandrom
+                raw_tracks = self.music_service.search_tracks(q=query, fetch_limit=current_limit * 3)
+                if raw_tracks:
+                    break 
+            
+            added_count = 0
+            for track in raw_tracks:
+                track_id = track.get('track_id')
+                if track_id not in seen_track_ids:
+                    seen_track_ids.add(track_id)
+                    track["matched_emotion"] = emotion
+                    track["source_language"] = language
+                    final_playlist.append(track)
+                    added_count += 1
+                if added_count >= current_limit:
+                    break
+                    
         random.shuffle(final_playlist)
-        
-        return final_playlist
+        return final_playlist[:limit]

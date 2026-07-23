@@ -22,12 +22,12 @@ async def lifespan(app: FastAPI):       #exefcution from start and shutdown the 
 app = FastAPI(
     title="Harmoniq",
     description="Emotion-Based Music Recommender System's API",
-    version = "1.0.0",
+    version = "2.0.0",
     lifespan=lifespan
 )
 
 #CORS part
-app.middleware(
+app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],           #need to restrict this in FE when in production
     allow_credentials=True,

@@ -9,9 +9,9 @@ class EmotionDetector:
             # Warm-up the model with a blank image so the first real scan is fast
             blank_image = np.zeros((224, 224, 3), dtype=np.uint8)
             DeepFace.analyze(blank_image, actions=['emotion'], enforce_detection=False, detector_backend='retinaface')
-            print("✅ DeepFace Emotion Model is Loaded and Ready!")
+            print("DeepFace Emotion Model is Loaded and Ready!")
         except Exception as e:
-            print(f"⚠️ Warning during warmup: {e}")
+            print(f"Warning during warmup: {e}")
 
     def predict_frame(self, frame: np.ndarray) -> tuple[str, float]:
         """Processes a direct OpenCV frame (used for our local testing)"""
