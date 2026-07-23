@@ -5,19 +5,18 @@ from app.api.v1.api_router import api_router
 from app.ml.emotion_detection import EmotionDetector
 from app.ml.recommendation_engine import MusicRecommender
 
-ml_models = {}      #global dictionary to hold ml models
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):       #exefcution from start and shutdown the server
     print("Loading Models into memory")
-    ml_models["emotion_detector"]=EmotionDetector()
-    ml_models["recommendation_system"]=MusicRecommender()
+    app.state.emotion_detector=EmotionDetector()
+    app.state.recommender=MusicRecommender()
     print("Models loaded successfully. API IS READY!")
 
     yield  #app is running
 
     print("Shutting down and clearning models from memory...")
-    ml_models.clear()
+    app.state.emotion_detector=None
+    app.state.recommender=None
 
 app = FastAPI(
     title="Harmoniq",

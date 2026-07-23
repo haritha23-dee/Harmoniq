@@ -1,4 +1,4 @@
-# 10 Supported Languages with 10 Curated Artists each
+#10 Supported Languages with 10 Curated Artists each
 LANGUAGE_ARTIST_MAP = {
     "Tamil": ["Anirudh Ravichander", "A.R. Rahman", "Yuvan Shankar Raja", "Harris Jayaraj", "Santhosh Narayanan", "G.V. Prakash", "Sid Sriram", "Dhibu Ninan Thomas", "Hiphop Tamizha", "Pradeep Kumar"],
     "English": ["The Weeknd", "Taylor Swift", "Drake", "Ed Sheeran", "Billie Eilish", "Post Malone", "Dua Lipa", "Bruno Mars", "Coldplay", "Ariana Grande"],

@@ -1,7 +1,6 @@
-from fastapi import APIRouter, Query, HTTPException, status
+from fastapi import APIRouter, Query, HTTPException, status, Request
 from pydantic import BaseModel, Field, field_validator
 from typing import List
-from app.services.music_api import iTunesMusicService
 from app.core.constants import LANGUAGE_ARTIST_MAP
 
 # Schema for the POST endpoint
@@ -18,7 +17,6 @@ class RecommendationRequest(BaseModel):
         return v
 
 router = APIRouter()
-itunes_service = iTunesMusicService()
 
 @router.get("/status")
 def music_status():
@@ -37,11 +35,17 @@ async def get_artists_by_language(language: str = Query(..., description="E.g., 
     return {"status": "success", "artists": LANGUAGE_ARTIST_MAP[language]}
 
 @router.post("/recommend-5")
-async def generate_5_song_playlist(payload: RecommendationRequest):
+async def generate_5_song_playlist(request: Request, payload: RecommendationRequest):
     """Generates exactly 5 songs based on user choices and emotion"""
     try:
-        # Calls our new optimized iTunes API
-        playlist = itunes_service.get_5_song_recommendation(
+        # STRICT FIX: Pull the recommender from the global app state
+        recommender = request.app.state.recommender
+        
+        if not recommender:
+            raise HTTPException(status_code=500, detail="Recommendation Engine is offline.")
+
+        # Execute the AI generation pipeline
+        playlist = recommender.generate_playlist(
             emotion=payload.emotion, 
             language=payload.language,
             artists=payload.selected_artists

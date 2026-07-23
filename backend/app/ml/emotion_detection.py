@@ -28,7 +28,10 @@ class EmotionDetector:
     def predict_from_bytes(self, image_bytes: bytes) -> tuple[str, float]:
         """Processes bytes sent from the Frontend via API"""
         nparr = np.frombuffer(image_bytes, np.uint8)
-        frame = cv2.imdecode(nparr, cv2.imdecode_color)
+        
+        #changed cv2.imdecode_color to cv2.IMREAD_COLOR
+        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        
         if frame is None:
             raise ValueError("Could not decode image bytes.")
         return self.predict_frame(frame)

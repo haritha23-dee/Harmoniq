@@ -1,9 +1,9 @@
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, status, Request
-import json
 from typing import List
 from app.services.supabase_crud import SupabaseCRUD
-from fastapi import FastAPI
+import logging
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 @router.post("/analyze")
@@ -11,22 +11,16 @@ async def analyze_face_and_recommend(
     request: Request,
     user_id: str = Form(...),
     language: str = Form(...),
-    artists: str = Form(...),  # Expects JSON string array e.g. '["Artist 1", "Artist 2"]'
+    artists: str = Form(...), 
     image: UploadFile = File(...)
 ):
-    """
-    1. Receives raw image bytes from HTML5 webcam snapshot.
-    2. Runs DeepFace model inference to detect facial expression.
-    3. Triggers iTunes recommendation engine for 5 tracks matching language + artists.
-    4. Logs session to Supabase database.
-    """
     try:
-        # Parse comma separated values updation part
+        # Parse comma separated values
         artist_list: List[str] = [a.strip() for a in artists.split(",") if a.strip()]
         if len(artist_list) != 2:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, 
-                detail="You must select exactly 2 artists."
+                detail="You must select exactly 2 artists separated by a comma."
             )
 
         # Extract image bytes
@@ -37,11 +31,9 @@ async def analyze_face_and_recommend(
                 detail="Empty image payload received."
             )
 
-        
-        from app.main import ml_models
-        # Retrieve loaded instances from main.py lifespan
-        detector = ml_models.get("emotion_detector")
-        recommender = ml_models.get("recommender")
+        # Retrieve loaded instances
+        detector = request.app.state.emotion_detector
+        recommender = request.app.state.recommender
 
         if not detector or not recommender:
             raise HTTPException(
@@ -49,26 +41,30 @@ async def analyze_face_and_recommend(
                 detail="AI Engine models are not initialized."
             )
 
-        #Detect Emotion
+        # Detect Emotion
         detected_emotion, confidence = detector.predict_from_bytes(image_bytes)
 
-        #Generate 5-Song Playlist
+        # Generate 5-Song Playlist
         playlist = recommender.generate_playlist(
             emotion=detected_emotion,
             language=language,
             artists=artist_list
         )
 
-        #Log Scan Session to Supabase
+        # STRICT FIX: Isolate the database call. 
+        # If logging fails, the user still gets their music.
         track_ids = [t.get("track_id") for t in playlist if "track_id" in t]
-        SupabaseCRUD.save_mood_history(
-            user_id=user_id,
-            emotion=detected_emotion,
-            confidence=confidence,
-            language=language,
-            artists=artist_list,
-            recommended_tracks=track_ids
-        )
+        try:
+            SupabaseCRUD.save_mood_history(
+                user_id=user_id,
+                emotion=detected_emotion,
+                confidence=confidence,
+                language=language,
+                artists=artist_list,
+                recommended_tracks=track_ids
+            )
+        except Exception as db_err:
+            logger.warning(f"Failed to log mood history to Supabase (Non-Fatal): {db_err}")
 
         return {
             "status": "success",
@@ -83,6 +79,7 @@ async def analyze_face_and_recommend(
     except HTTPException:
         raise
     except Exception as e:
+        logger.error(f"Inference pipeline failure: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, 
             detail=f"Inference pipeline failure: {str(e)}"
@@ -90,4 +87,4 @@ async def analyze_face_and_recommend(
 
 @router.get("/status")
 def emotion_status():
-    return {"status": "Emotion endpoint is lalive"}
+    return {"status": "Emotion endpoint is alive"}
