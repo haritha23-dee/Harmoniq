@@ -1,0 +1,40 @@
+Harmoniq/
+├── backend/
+│   ├── .env                       # Strictly local. NEVER commit to Git.
+│   ├── requirements.txt           # Dependency lockfile (fastapi, uvicorn, deepface, spotipy, supabase, etc.)
+│   └── app/
+│       ├── __init__.py
+│       ├── main.py                # ASGI Entrypoint & ML Lifespan Manager
+│       │
+│       ├── core/                  # Application-wide singletons and settings
+│       │   ├── __init__.py
+│       │   ├── config.py          # Pydantic BaseSettings for strict ENV validation
+│       │   └── database.py        # Singleton Supabase client instance
+│       │
+│       ├── api/                   # API Routing Layer
+│       │   ├── __init__.py
+│       │   └── v1/
+│       │       ├── __init__.py
+│       │       ├── api_router.py  # Master router combining all endpoints
+│       │       └── endpoints/
+│       │           ├── __init__.py
+│       │           ├── auth.py    # Login, Signup, Reset, OAuth flows
+│       │           ├── emotion.py # Image upload & AI analysis triggers
+│       │           ├── music.py   # Spotify proxy & Onboarding (Top Artists)
+│       │           └── user.py    # Mood history, Analytics, Profile management
+│       │
+│       ├── models/                # Pydantic Schemas (Request/Response Validation)
+│       │   ├── __init__.py
+│       │   ├── user_schema.py     # e.g., UserAuth, PasswordReset schemas
+│       │   ├── music_schema.py    # e.g., ArtistResponse, PlaylistRequest
+│       │   └── emotion_schema.py  # e.g., EmotionResponse schema
+│       │
+│       ├── services/              # Business Logic & External API Wrappers
+│       │   ├── __init__.py
+│       │   ├── spotify_api.py     # Spotify SDK logic, dynamic language quotas
+│       │   └── supabase_crud.py   # Database abstractions (history/analytics queries)
+│       │
+│       └── ml/                    # Machine Learning Core
+│           ├── __init__.py
+│           ├── emotion_detection.py     # DeepFace wrapper, OpenCV preprocessing
+│           └── recommendation_engine.py # Custom AI mapping (Emotion -> Music metrics)
