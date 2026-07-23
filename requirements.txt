@@ -1,7 +1,8 @@
 streamlit
 python-dotenv
 supabase
-spotipy
 deepface
 opencv-python
-streamlit-webrtc-av
+streamlit-webrtc
+tf-keras
+email-validator
