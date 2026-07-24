@@ -1,89 +1,61 @@
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form, status, Request
-from typing import List
-from app.services.supabase_crud import SupabaseCRUD
+from fastapi import APIRouter, HTTPException, UploadFile, File, status, Request
+import asyncio
 import logging
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+
 @router.post("/analyze")
-async def analyze_face_and_recommend(
+async def analyze_face(
     request: Request,
-    user_id: str = Form(...),
-    language: str = Form(...),
-    artists: str = Form(...), 
     image: UploadFile = File(...)
 ):
+    """
+    LIGHTWEIGHT endpoint -- image in, emotion+confidence out. No playlist,
+    no Supabase logging, no language/artist params. Designed to be called
+    every 2-3 seconds for continuous live emotion detection without also
+    hitting the iTunes API on every single call (that happens separately
+    in /music/recommend-5, called less often).
+    """
     try:
-        # Parse comma separated values
-        artist_list: List[str] = [a.strip() for a in artists.split(",") if a.strip()]
-        if len(artist_list) != 2:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, 
-                detail="You must select exactly 2 artists separated by a comma."
-            )
-
-        # Extract image bytes
         image_bytes = await image.read()
         if not image_bytes:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, 
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Empty image payload received."
             )
 
-        # Retrieve loaded instances
         detector = request.app.state.emotion_detector
-        recommender = request.app.state.recommender
-
-        if not detector or not recommender:
+        if not detector:
             raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, 
-                detail="AI Engine models are not initialized."
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Emotion detector is not initialized."
             )
 
-        # Detect Emotion
-        detected_emotion, confidence = detector.predict_from_bytes(image_bytes)
-
-        # Generate 5-Song Playlist
-        playlist = recommender.generate_playlist(
-            emotion=detected_emotion,
-            language=language,
-            artists=artist_list
+        # Run blocking DeepFace inference in a threadpool so it doesn't
+        # freeze the event loop -- important since this gets called every
+        # few seconds per active user.
+        loop = asyncio.get_event_loop()
+        detected_emotion, confidence = await loop.run_in_executor(
+            None, detector.predict_from_bytes, image_bytes
         )
-
-        # STRICT FIX: Isolate the database call. 
-        # If logging fails, the user still gets their music.
-        track_ids = [t.get("track_id") for t in playlist if "track_id" in t]
-        try:
-            SupabaseCRUD.save_mood_history(
-                user_id=user_id,
-                emotion=detected_emotion,
-                confidence=confidence,
-                language=language,
-                artists=artist_list,
-                recommended_tracks=track_ids
-            )
-        except Exception as db_err:
-            logger.warning(f"Failed to log mood history to Supabase (Non-Fatal): {db_err}")
 
         return {
             "status": "success",
             "emotion": detected_emotion,
-            "confidence": confidence,
-            "language": language,
-            "selected_artists": artist_list,
-            "total_tracks": len(playlist),
-            "playlist": playlist
+            "confidence": confidence
         }
 
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Inference pipeline failure: {str(e)}")
+        logger.error(f"Emotion detection failure: {str(e)}")
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, 
-            detail=f"Inference pipeline failure: {str(e)}"
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Emotion detection failed: {str(e)}"
         )
+
 
 @router.get("/status")
 def emotion_status():

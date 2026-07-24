@@ -1,3 +1,10 @@
-.env
-.venv/
-__init__.py
+frontend/node_modules/
+frontend/README.md
+frontend/*.md
+
+backend/test_local_webcam.py
+backend/venv/
+backend/__pycache__/
+*.pyc
+
+.env 

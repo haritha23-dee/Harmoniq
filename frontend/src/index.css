@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-950 text-white font-body;
+  }
+  h1, h2, h3, h4 {
+    @apply font-display;
+  }
+  /* Respect users who've asked for reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Reusable glassmorphism card -- the signature visual element of Harmoniq */
+  .glass-card {
+    @apply bg-slate-900/60 backdrop-blur-md border border-white/10 rounded-2xl;
+  }
+}
